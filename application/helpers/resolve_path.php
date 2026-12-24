@@ -15,7 +15,7 @@ if (!function_exists('resolve_path')) {
 
         $path = str_replace('\\', '/', $path);
 
-        $out = array();
+        $out = [];
 
         foreach (explode('/', $path) as $i => $fold) {
 

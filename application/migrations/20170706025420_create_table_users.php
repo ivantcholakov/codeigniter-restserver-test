@@ -18,7 +18,7 @@ class Migration_create_table_users extends CI_Migration {
 
 	public function up()
 	{
-		$fields = array(
+		$fields = [
 			'id'         => [
 				'type'           => 'INT(11)',
 				'auto_increment' => TRUE,
@@ -40,7 +40,7 @@ class Migration_create_table_users extends CI_Migration {
 			'created_at' => [
 				'type' => 'DATETIME',
 			],
-		);
+		];
 		$this->dbforge->add_field($fields);
 		$this->dbforge->add_key('id', TRUE);
 		$this->dbforge->create_table($this->table, TRUE);

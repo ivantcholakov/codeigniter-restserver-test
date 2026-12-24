@@ -12,10 +12,10 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 |
 */
 
-$hook['pre_system'][] = array(
+$hook['pre_system'][] = [
     'class'    => '',
     'function' => 'pre_system_1',
     'filename' => 'autoload.php',
     'filepath' => 'hooks',
-    'params'   => array()
-);
+    'params'   => []
+];

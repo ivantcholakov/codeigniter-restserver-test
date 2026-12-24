@@ -22,7 +22,7 @@ class Welcome extends CI_Controller {
     {
         $this->load->helper('url');
 
-        $data = array();
+        $data = [];
 
         $data['readme'] = null;
 

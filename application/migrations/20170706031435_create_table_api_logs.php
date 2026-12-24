@@ -16,7 +16,7 @@ class Migration_create_table_api_logs extends CI_Migration {
 	public function up()
 	{
 		$table = config_item('rest_logs_table');
-		$fields = array(
+		$fields = [
 			'id'            => [
 				'type'           => 'INT(11)',
 				'auto_increment' => TRUE,
@@ -53,7 +53,7 @@ class Migration_create_table_api_logs extends CI_Migration {
 				'null'    => TRUE,
 				'default' => 0,
 			],
-		);
+		];
 		$this->dbforge->add_field($fields);
 		$this->dbforge->add_key('id', TRUE);
 		$this->dbforge->create_table($table);

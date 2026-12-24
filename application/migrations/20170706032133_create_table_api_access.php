@@ -16,7 +16,7 @@ class Migration_create_table_api_access extends CI_Migration {
 	public function up()
 	{
 		$table = config_item('rest_access_table');
-		$fields = array(
+		$fields = [
 			'id'            => [
 				'type'           => 'INT(11)',
 				'auto_increment' => TRUE,
@@ -39,7 +39,7 @@ class Migration_create_table_api_access extends CI_Migration {
 			'date_modified' => [
 				'type' => 'TIMESTAMP',
 			],
-		);
+		];
 		$this->dbforge->add_field($fields);
 		$this->dbforge->add_key('id', TRUE);
 		$this->dbforge->add_key('controller');
