@@ -10,14 +10,20 @@ namespace GuzzleHttp\Promise;
  * Thenning off of this promise will invoke the onRejected callback
  * immediately and ignore other callbacks.
  *
+ * @template TValue = never
+ * @template TReason = mixed
+ *
+ * @implements PromiseInterface<TValue, TReason>
+ *
  * @final
  */
 class RejectedPromise implements PromiseInterface
 {
+    /** @var TReason */
     private $reason;
 
     /**
-     * @param mixed $reason
+     * @param TReason $reason
      */
     public function __construct($reason)
     {
@@ -30,6 +36,17 @@ class RejectedPromise implements PromiseInterface
         $this->reason = $reason;
     }
 
+    /**
+     * @template TFulfilledValue = never
+     * @template TFulfilledReason = never
+     * @template TRejectedValue = never
+     * @template TRejectedReason = never
+     *
+     * @param (callable(TValue): (TFulfilledValue|PromiseInterface<TFulfilledValue, TFulfilledReason>))|null $onFulfilled Invoked when the promise fulfills.
+     * @param (callable(TReason): (TRejectedValue|PromiseInterface<TRejectedValue, TRejectedReason>))|null   $onRejected  Invoked when the promise is rejected.
+     *
+     * @return ($onRejected is null ? self<TValue, TReason> : PromiseInterface<TRejectedValue, TRejectedReason|\Throwable>)
+     */
     public function then(
         ?callable $onFulfilled = null,
         ?callable $onRejected = null
@@ -43,12 +60,14 @@ class RejectedPromise implements PromiseInterface
         $reason = $this->reason;
         $p = new Promise([$queue, 'run']);
         $queue->add(static function () use ($p, $reason, $onRejected): void {
-            if (ItIs::pending($p)) {
-                try {
+            try {
+                if (State::isPending($p)) {
                     // Return a resolved promise if onRejected does not throw.
                     $p->resolve($onRejected($reason));
-                } catch (\Throwable $e) {
-                    // onRejected threw, so return a rejected promise.
+                }
+            } catch (\Throwable $e) {
+                // onRejected threw, so return a rejected promise.
+                if (State::isPending($p)) {
                     $p->reject($e);
                 }
             }
@@ -57,6 +76,14 @@ class RejectedPromise implements PromiseInterface
         return $p;
     }
 
+    /**
+     * @template TRejectedValue = never
+     * @template TRejectedReason = never
+     *
+     * @param callable(TReason): (TRejectedValue|PromiseInterface<TRejectedValue, TRejectedReason>) $onRejected Invoked when the promise is rejected.
+     *
+     * @return PromiseInterface<TRejectedValue, TRejectedReason|\Throwable>
+     */
     public function otherwise(callable $onRejected): PromiseInterface
     {
         return $this->then(null, $onRejected);
@@ -76,7 +103,7 @@ class RejectedPromise implements PromiseInterface
         return self::REJECTED;
     }
 
-    public function resolve($value): void
+    public function resolve($value = null): void
     {
         throw new \LogicException('Cannot resolve a rejected promise');
     }

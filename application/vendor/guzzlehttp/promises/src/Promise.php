@@ -7,22 +7,43 @@ namespace GuzzleHttp\Promise;
 /**
  * Promises/A+ implementation that avoids recursion when possible.
  *
+ * @template TValue = mixed
+ * @template TReason = mixed
+ *
+ * @implements PromiseInterface<TValue, TReason>
+ *
  * @see https://promisesaplus.com/
  *
  * @final
  */
 class Promise implements PromiseInterface
 {
-    private $state = self::PENDING;
+    use NonSerializableTrait;
+
+    /** @var self::PENDING|self::FULFILLED|self::REJECTED */
+    private string $state = self::PENDING;
+
+    /** @var TValue|TReason|PromiseInterface<TValue, TReason>|null */
     private $result;
+
+    /** @var (callable(): void)|null */
     private $cancelFn;
+
+    /** @var (callable(bool): void)|null */
     private $waitFn;
-    private $waitList;
-    private $handlers = [];
+
+    /** @var list<Promise<mixed, mixed>>|null */
+    private ?array $waitList = null;
+
+    /** @var list<array{0: PromiseInterface<mixed, mixed>, 1: callable|null, 2: callable|null}>|null */
+    private ?array $handlersBefore = [];
+
+    /** @var list<array{0: PromiseInterface<mixed, mixed>, 1: callable|null, 2: callable|null}>|null */
+    private ?array $handlers = [];
 
     /**
-     * @param callable $waitFn   Fn that when invoked resolves the promise.
-     * @param callable $cancelFn Fn that when invoked cancels the promise.
+     * @param (callable(bool): void)|null $waitFn   Fn that when invoked resolves the promise.
+     * @param (callable(): void)|null     $cancelFn Fn that when invoked cancels the promise.
      */
     public function __construct(
         ?callable $waitFn = null,
@@ -32,6 +53,17 @@ class Promise implements PromiseInterface
         $this->cancelFn = $cancelFn;
     }
 
+    /**
+     * @template TFulfilledValue = never
+     * @template TFulfilledReason = never
+     * @template TRejectedValue = never
+     * @template TRejectedReason = never
+     *
+     * @param (callable(TValue): (TFulfilledValue|PromiseInterface<TFulfilledValue, TFulfilledReason>))|null $onFulfilled Invoked when the promise fulfills.
+     * @param (callable(TReason): (TRejectedValue|PromiseInterface<TRejectedValue, TRejectedReason>))|null   $onRejected  Invoked when the promise is rejected.
+     *
+     * @return PromiseInterface<($onFulfilled is null ? TValue : TFulfilledValue)|($onRejected is null ? never : TRejectedValue), ($onFulfilled is null ? never : TFulfilledReason|\Throwable)|($onRejected is null ? TReason : TRejectedReason|\Throwable)>
+     */
     public function then(
         ?callable $onFulfilled = null,
         ?callable $onRejected = null
@@ -49,16 +81,27 @@ class Promise implements PromiseInterface
         if ($this->state === self::FULFILLED) {
             $promise = Create::promiseFor($this->result);
 
-            return $onFulfilled ? $promise->then($onFulfilled) : $promise;
+            return $promise->then($onFulfilled, $onRejected);
         }
 
         // It's either cancelled or rejected, so return a rejected promise
         // and immediately invoke any callbacks.
         $rejection = Create::rejectionFor($this->result);
 
-        return $onRejected ? $rejection->then(null, $onRejected) : $rejection;
+        /** @var PromiseInterface<($onFulfilled is null ? TValue : TFulfilledValue)|($onRejected is null ? never : TRejectedValue), ($onFulfilled is null ? never : TFulfilledReason|\Throwable)|($onRejected is null ? TReason : TRejectedReason|\Throwable)> $promise */
+        $promise = $onRejected ? $rejection->then(null, $onRejected) : $rejection;
+
+        return $promise;
     }
 
+    /**
+     * @template TRejectedValue = never
+     * @template TRejectedReason = never
+     *
+     * @param callable(TReason): (TRejectedValue|PromiseInterface<TRejectedValue, TRejectedReason>) $onRejected Invoked when the promise is rejected.
+     *
+     * @return PromiseInterface<TValue|TRejectedValue, TRejectedReason|\Throwable>
+     */
     public function otherwise(callable $onRejected): PromiseInterface
     {
         return $this->then(null, $onRejected);
@@ -78,6 +121,8 @@ class Promise implements PromiseInterface
             // It's rejected so "unwrap" and throw an exception.
             throw Create::exceptionFor($this->result);
         }
+
+        return null;
     }
 
     public function getState(): string
@@ -110,7 +155,7 @@ class Promise implements PromiseInterface
         }
     }
 
-    public function resolve($value): void
+    public function resolve($value = null): void
     {
         $this->settle(self::FULFILLED, $value);
     }
@@ -140,12 +185,34 @@ class Promise implements PromiseInterface
         $this->state = $state;
         $this->result = $value;
         $handlers = $this->handlers;
-        $this->handlers = null;
+        $before = $this->handlersBefore;
+        $this->handlers = $this->handlersBefore = null;
         $this->waitList = $this->waitFn = null;
         $this->cancelFn = null;
 
         if (!$handlers) {
             return;
+        }
+
+        if ($value instanceof Promise && State::isPending($value)) {
+            // We can just hand our handlers to the next promise. Merging would
+            // copy both lists every time, so only the shorter one is moved.
+            if ($value->handlers === []) {
+                $value->handlers = $handlers;
+                $value->handlersBefore = $before;
+            } elseif (count($value->handlers) + count($value->handlersBefore) < count($handlers) + count($before)) {
+                array_push($before, ...array_reverse($value->handlers), ...$value->handlersBefore);
+                $value->handlers = $handlers;
+                $value->handlersBefore = $before;
+            } else {
+                array_push($value->handlers, ...array_reverse($before), ...$handlers);
+            }
+
+            return;
+        }
+
+        if ($before) {
+            $handlers = array_merge(array_reverse($before), $handlers);
         }
 
         // If the value was not a settled promise or a thenable, then resolve
@@ -158,23 +225,30 @@ class Promise implements PromiseInterface
                     self::callHandler($id, $value, $handler);
                 }
             });
-        } elseif ($value instanceof Promise && ItIs::pending($value)) {
-            // We can just merge our handlers onto the next promise.
-            $value->handlers = array_merge($value->handlers, $handlers);
         } else {
             // Resolve the handlers when the forwarded promise is resolved.
-            $value->then(
-                static function ($value) use ($handlers): void {
-                    foreach ($handlers as $handler) {
-                        self::callHandler(1, $value, $handler);
+            try {
+                $value->then(
+                    static function ($value) use (&$handlers): void {
+                        foreach ($handlers as $handler) {
+                            self::callHandler(1, $value, $handler);
+                        }
+                    },
+                    static function ($reason) use (&$handlers): void {
+                        foreach ($handlers as $handler) {
+                            self::callHandler(2, $reason, $handler);
+                        }
                     }
-                },
-                static function ($reason) use ($handlers): void {
+                );
+            } catch (\Throwable $e) {
+                Utils::queue()->add(static function () use ($e, $handlers): void {
                     foreach ($handlers as $handler) {
-                        self::callHandler(2, $reason, $handler);
+                        self::callHandler(2, $e, $handler);
                     }
-                }
-            );
+                });
+                // The thenable may still hold the callbacks.
+                $handlers = [];
+            }
         }
     }
 
@@ -187,12 +261,12 @@ class Promise implements PromiseInterface
      */
     private static function callHandler(int $index, $value, array $handler): void
     {
-        /** @var PromiseInterface $promise */
+        /** @var PromiseInterface<mixed, mixed> $promise */
         $promise = $handler[0];
 
         // The promise may have been cancelled or resolved before placing
         // this thunk in the queue.
-        if (ItIs::settled($promise)) {
+        if (State::isSettled($promise)) {
             return;
         }
 
@@ -215,7 +289,10 @@ class Promise implements PromiseInterface
                 $promise->reject($value);
             }
         } catch (\Throwable $reason) {
-            $promise->reject($reason);
+            // The handler may have settled the promise itself.
+            if (State::isPending($promise)) {
+                $promise->reject($reason);
+            }
         }
     }
 
