@@ -34,4 +34,5 @@ user_guide_src/cilexer/pycilexer.egg-info/*
 
 # PHP-CS-Fixer
 #-------------------------
-/.php-cs-fixer.cache
+.php_cs.cache
+.php-cs-fixer.cache
