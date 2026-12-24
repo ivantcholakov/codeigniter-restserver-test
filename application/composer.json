@@ -10,10 +10,10 @@
         "codeigniter/framework": "3.1.13",
         "erusev/parsedown": "1.8.0",
         "erusev/parsedown-extra": "0.9.0",
-        "ivantcholakov/codeigniter-phpmailer": "1.6.0",
-        "guzzlehttp/guzzle": "7.15.5",
-        "league/oauth2-client": "2.9.1",
-        "guzzlehttp/promises": "2.5.3",
-        "guzzlehttp/psr7": "2.13.1"
+        "ivantcholakov/codeigniter-phpmailer": "1.6.1",
+        "guzzlehttp/guzzle": "8.8.1",
+        "league/oauth2-client": "2.10.0",
+        "guzzlehttp/promises": "3.2.0",
+        "guzzlehttp/psr7": "3.7.0"
    }
 }
