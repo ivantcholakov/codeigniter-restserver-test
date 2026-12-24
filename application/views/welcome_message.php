@@ -101,6 +101,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
         <h2><a href="<?php echo base_url('documentation/index.html'); ?>" target="_blank" rel="noopener">REST Server Documentation</a></h2>
         <?php endif ?>
 
+        <h2><a href="<?php echo site_url('email-test'); ?>">Supplemental Custom Email Library Test</a></h2>
+
         <p>The page you are looking at is being generated dynamically by CodeIgniter.</p>
 
         <p>If you would like to edit this page you'll find it located at:</p>
